@@ -24,7 +24,7 @@ harnesses. Their run merges with other people's runs in one report.
 
 - An Antigravity backend adapter registered beside Claude — `tools/model_benchmark/backends/antigravity.py`
 - An Antigravity matrix — `tools/model_benchmark/matrices/antigravity.toml`
-- Synthetic Antigravity stream fixtures built from the published stream schema — `tools/model_benchmark/fixtures/agy-*.jsonl`
+- Antigravity streams recorded from `agy` 1.6.1 — `tools/model_benchmark/fixtures/agy-probe-*.jsonl`
 
 ## Durable Outputs
 
@@ -51,7 +51,7 @@ harnesses. Their run merges with other people's runs in one report.
 
 ## Testing Strategy
 
-- **Invocation and parsing:** TDD against the README block and synthetic streams built from the published `init`, `step_update`, and `result` schema.
+- **Invocation and parsing:** TDD against the README block, the `agy` 1.6.1 streams recorded on 2026-12-20, and synthetic streams in their shape. The recordings set the event shape. A field they lack, such as a failed result's `error` or a successful command's final state and output, is read from a guessed location and marked `unverified`.
 - **Isolation and end-to-end:** manual QA by an operator who has `agy`, through `probe` and a pilot run.
 
 ## Acceptance Criteria

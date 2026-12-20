@@ -32,7 +32,9 @@ Two caveats apply:
 ### Antigravity CLI
 
 Four probes were run on 2026-12-20 against `agy` 1.6.1 on macOS (Darwin
-25.5.0), each with the benchmark home. Raw streams were not kept.
+25.5.0), each with the benchmark home. Scrubbed copies of the P12 and P13
+streams are kept as `tools/model_benchmark/fixtures/agy-probe-p12.jsonl` and
+`agy-probe-p13.jsonl`.
 
 | ID | Probe | Observed result |
 | --- | --- | --- |

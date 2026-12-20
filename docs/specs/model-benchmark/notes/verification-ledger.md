@@ -234,3 +234,29 @@ An operator ran the probe on `agy` 1.6.1, macOS (Darwin 25.5.0), with `home = "b
 - **Pilot (AC10).** Not run: `run` refuses a config whose record does not prove `write_confined`, `network_blocked`, and `docker_blocked`.
 - **Assumption.** Whether `agy` loads `.gemini/`, `GEMINI.md`, or `AGENTS.md` stays open: the init `tools` list does not show it, and no pilot transcript exists.
 
+### 2026-12-20 — Antigravity adapter matched to `agy` 1.6.1 (Antigravity T3)
+
+Every check below is TDD: the test was red before the code, and goes red again with its defence switched off.
+
+| Behaviour | Test | Defence switched off |
+| --- | --- | --- |
+| Settings without `mcpServers` | `test_invocation_equals_readme_block` (2 cases) | Red before the change |
+| The recorded shape parses | `test_recorded_reply_parses`, `test_recorded_denied_command_parses` | Agent steps parsed as tools: red |
+| `output` is `output_tokens` alone | `test_stream_mapping`, `test_recorded_reply_parses`, `test_role_tokens_are_main_only` | Thinking added: red |
+| Only a finished command's output is evidence | `test_only_finished_command_output_is_evidence` (4 cases) | Any tool, unfinished updates, parameter and error text, agent steps: each red |
+| One final value per command | `test_command_output_is_one_final_value` | Pieces appended: red |
+| Tool steps per conversation | `test_tool_steps_count_once_per_conversation_step` | Dedupe without the conversation, subagents in `main_tool_calls`: each red |
+| Only the main conversation's result | `test_only_the_main_conversation_result_counts` | Any conversation's result: red |
+| The first init names the main conversation | `test_the_first_init_fixes_the_main_conversation` | A later init taking over: red |
+| No init, no result | `test_a_result_without_an_init_is_no_result` | A result counted with no init: red |
+| An id-less first init still decides | `test_an_init_without_an_id_still_fixes_the_main_conversation` | A later init taking over after an id-less one: red |
+| Denials from `denied_actions` | `test_denials_come_from_the_result`, `test_recorded_denied_command_parses` | Denials from stderr: red |
+
+- **Gates.** `test_backends_antigravity.py`: 29 passed. `make lint-ruff lint-mypy`: clean. `make precheck` with bandit: exit 0.
+- **Full suite.** `pytest tools/model_benchmark`: 363 passed, 1 failed in 71.8 s. The failure, `test_verifier.py::test_graded_code_stops_are_fails_and_leave_no_container[memory]`, also fails on a clean worktree of `main` at `2278bc393`: on this host, graded code over the 1 GB limit passes. T3 does not touch the verifier.
+- **Review round 1 (subject: T3 plan amendment): 21 supported.** Adversarial 15, security 6. All applied, or recorded as owner decisions in the spec's Assumptions.
+- **Review round 2 (subject: T3 implementation diff): 14 supported.** Adversarial 8, security 6. Code: results and `main_tool_calls` come from the main conversation only. Docs: the unrecorded command-step state, sourced MCP claims, plugin MCP servers, probe scope, the model echo, and shared session state. Three more owner decisions joined the spec.
+- **Review round 3 (subject: revised T3 diff): 5 supported.** Adversarial 4, security 1. Code: the first init fixes the main conversation, and a result with no init never counts. Docs: the README says "first init" and checks plugins in the benchmark home, and the forged-marker gap gained a home.
+- **Review round 4 (subject: T3 diff after round 3): 3 supported.** Adversarial 2, security 1. Code: an id-less first init still fixes the main conversation. Docs: the forged-marker gap names all six marker-based capabilities, and T3's Touches lists the ledger and that gap.
+- **Review round 5 (subject: T3 diff after round 4): 0 supported.** Adversarial and security: clean.
+- **Routed, not fixed.** The probe takes markers from any command the model runs, so a model can print forged markers. Claude and Codex share this. It is now a Named gap in `spec:model-benchmark`'s Assumptions, because the fix belongs to that spec's probe protocol, which this slice's Agent Rules forbid changing.
