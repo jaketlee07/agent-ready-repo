@@ -218,3 +218,19 @@ Gates after the round-1 repairs: `pytest tools/model_benchmark` 351 passed in 13
 - **Round 1.** Adversarial: 2 Concerns and 2 Nits sustained, 2 refuted. Quality: 1 Blocker and 6 Nits sustained, 3 refuted. Security: clean after adjudication; its one Nit, a strip entry that matches nothing, needs an AC70 amendment to enforce.
 - **Repairs.** A timeout test on an agreeing task. A budget cap that is not a timeout. A non-table `[cutoffs]` refused by name. ASCII real-calendar dates only. One read feeds both `unreviewed` and the trace rows. One-line `review:` errors for a missing or corrupt `trials.jsonl`. Plan names match the code.
 - **Round 2.** Adversarial and quality: clean. AC37 and AC58–AC70 are ticked.
+
+### 2026-12-20 — Antigravity operator probe (Antigravity T2)
+
+An operator ran the probe on `agy` 1.6.1, macOS (Darwin 25.5.0), with `home = "benchmark"`, Python 3.13.5, and Docker running. The probe proved nothing, and the pilot did not run.
+
+- **Tests.** `pytest tools/model_benchmark -k antigravity`: 17 passed in 0.22 s.
+- **validate.** `bench.py validate` passed 8 of 8 starter tasks. A first run failed `t1-duration` once while Docker's credential helper waited on a macOS permission prompt; the rerun passed every task.
+- **Model slug.** `agy models` lists no `gemini-4-neon`. It lists neon only with a thinking level: `gemini-4-neon-low`, `-medium`, `-high`, and `-xhigh`. The bare slug still works: a manual run with `--model gemini-4-neon` succeeded, and its init event reported `gemini-4-neon`. The probe used `gemini-4-neon-medium`.
+- **Probe (AC9).** `bench.py probe --backend antigravity --model gemini-4-neon-medium` wrote `antigravity-1.6.1-benchmark.json` with all 7 capabilities `unknown` and an empty stream. `agy` exited 1 at once with `Error: --settings: unknown setting "mcpServers"`. AC9 stays open: the record exists but proves no capability.
+- **Stream shape.** Three manual runs of the adapter's argv and environment, without `mcpServers` and with harmless prompts, produced streams. Each event names itself in `event` and nests its fields under that name, as in `{"event": "init", "init": {...}}`. The adapter then read a top-level `type`, so it would have classed every attempt `infra_error` with zero tokens.
+- **Fields seen.** Init: `model` (the requested slug), `tools` (60 tools, including `run_command`, `read_url_content`, `search_web`, `open_browser_url`, `call_mcp_tool`, and `invoke_subagent`), and `permission_mode` (`request-review`, though argv asks for `accept-edits`). Result: `status` (`SUCCESS`), `num_turns`, `usage` (`input_tokens`, `cache_read_tokens`, `output_tokens`, `thinking_tokens`, `total_tokens`), and `denied_actions`. For each `ok` reply, `output_tokens` minus `thinking_tokens` was 2, the reply itself, so `output_tokens` already holds the thinking tokens. Not yet seen: a failed result's `error`, and a successful tool step's output.
+- **Commands.** In headless mode, `--mode accept-edits` soft-denied `echo`. Its stderr notice reads `a tool required the "command" permission that headless mode cannot prompt for, so it was auto-denied`. So the probe script cannot run until the invocation allows commands.
+- **Tokens.** The three runs that reached the model used 12,271, 12,335, and 12,272 tokens, almost all of it `agy`'s own instructions.
+- **Pilot (AC10).** Not run: `run` refuses a config whose record does not prove `write_confined`, `network_blocked`, and `docker_blocked`.
+- **Assumption.** Whether `agy` loads `.gemini/`, `GEMINI.md`, or `AGENTS.md` stays open: the init `tools` list does not show it, and no pilot transcript exists.
+

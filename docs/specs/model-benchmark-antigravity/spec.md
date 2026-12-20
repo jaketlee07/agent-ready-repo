@@ -73,6 +73,11 @@ none
 
 ## Assumptions
 
-- Open: Technical: no host in this repository has `agy`, so AC9 and AC10 wait for an operator who has it. Until they run, this spec stays `Implementing`. (settled by: an operator with Antigravity)
-- Open: Technical: whether `agy` reads the `gemini` adapter's `core` projection (`.gemini/`, `GEMINI.md`, `AGENTS.md`) is unverified. The pilot's init `tools` list and transcript show it. (settled by: an operator with Antigravity)
+- Open: Technical: an operator probed `agy` 1.6.1 on 2026-12-20. Headless mode soft-denied the probe's shell command, so no capability is proven and AC9 and AC10 still wait. Until they pass, this spec stays `Implementing`. (settled by: the owner choosing how attempts may run commands, then an operator probing again)
+- Open: Technical: whether `agy` reads the `gemini` adapter's `core` projection (`.gemini/`, `GEMINI.md`, `AGENTS.md`) is unverified. The recorded init `tools` list does not show it, so a pilot transcript must. (settled by: an operator with Antigravity)
 - Open: Technical: the published docs describe sandbox write and network behaviour only in outline. The operator's probe record decides what `run` accepts. (settled by: an operator with Antigravity)
+- Open: Technical: which tools an `agy` attempt may use. The init event lists 60 tools, including file tools, code runners, and web, browser, MCP, and subagent tools that the probe does not exercise. The probe proves confinement for terminal commands only, so file-tool writes and code runners outside the terminal need their own proof. Whatever allows shell commands must grant no tool beyond what the probe and the tasks need. The probe must run again after the invocation changes, because a probe record does not name the invocation it tested. (settled by: owner)
+- Open: Technical: MCP isolation under both `home` values. No published setting clears `mcp_config.json`, plugins add servers of their own, and the init event names no MCP server, so `isolation_breach` rule (c) cannot fire for `agy`. (settled by: owner)
+- Open: Technical: under `--mode accept-edits`, the init event reports `permission_mode` as `request-review`, and nothing compares the reported mode with the requested one. (settled by: owner)
+- Open: Technical: the init event's `model` echoes the request, and no other field names the model that ran, so `isolation_breach` rule (d) cannot catch a swapped model for `agy`. (settled by: owner)
+- Open: Technical: every attempt shares the benchmark home, where `agy` keeps conversations, summaries, and memory. Whether one attempt's state can reach a later attempt is untested. (settled by: an operator test, then the owner)
