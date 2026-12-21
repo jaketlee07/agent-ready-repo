@@ -7,7 +7,7 @@
   - Analogue: `backends/claude.py`, with its tests.
   - Published docs: `https://antigravity.google/docs/cli/headless.md` and `https://antigravity.google/docs/cli/reference`. External, read 2026-12-17.
   - Harbor's `antigravity_cli.py` invocation, an external analogue.
-  - Recorded streams: `fixtures/agy-probe-p12.jsonl` and `fixtures/agy-probe-p13.jsonl`, from `agy` 1.6.1 on 2026-12-20. The test basis is in the spec's Testing Strategy.
+  - Recorded streams: `fixtures/agy-probe-p12.jsonl`, `fixtures/agy-probe-p13.jsonl`, and `fixtures/agy-probe-p15.jsonl`, from `agy` 1.6.1 on 2026-12-20. The test basis is in the spec's Testing Strategy.
 
 ## Approach
 
@@ -29,7 +29,7 @@ and the recorded streams. Hand the probe and the pilot to an operator who has
 
 | Durable output | Tasks | Implementation evidence | Closeout evidence |
 | --- | --- | --- | --- |
-| README § Antigravity CLI | T1, T3 | The block-equality test | The test passes |
+| README § Antigravity CLI | T1, T3, T4 | The block-equality test | The test passes |
 | Probe record | T2 | The operator's probe record | The record is listed in `cli-isolation-probes.md` |
 
 ## Design (LLD)
@@ -38,7 +38,7 @@ and the recorded streams. Hand the probe and the pilot to an operator who has
 
 - The version comes from `agy --version` on the resolved absolute path, read by the runner before every attempt.
 - `prepare-arms` strips hook wiring from this backend's overlays.
-- `parse` reads `model` from `init`, tool steps from `step_update`, and the main conversation's `result`.
+- `parse` reads `model` from `init`, tool steps and finished `agent_response` steps from `step_update`, and the main conversation's `result`.
 - From `result` it reads `status`, `num_turns`, `usage`, `denied_actions`, and `error`.
 - The init event lists tools, not skills, so `init_skills` is false. It reports no sandbox flag, so `reports_sandbox` is false.
 - A soft-denied action is listed in the result's `denied_actions`, which `permission_denials` counts.
@@ -55,7 +55,7 @@ and the recorded streams. Hand the probe and the pilot to an operator who has
 - **Done when:** the suite passes and `test_cli.py` parses `antigravity.toml`.
 
 ### T2 — Operator probe and pilot
-- **Depends on:** T1, T3, spec:model-benchmark T7
+- **Depends on:** T1, T3, T4, spec:model-benchmark T7
 - **Verification:** manual QA, by an operator with `agy`
 - **Touches:** `notes/verification-ledger.md`, `docs/product/research/model-benchmark/cli-isolation-probes.md`
 - **Tests:** AC9, AC10.
@@ -69,7 +69,16 @@ and the recorded streams. Hand the probe and the pilot to an operator who has
 - **Done when:** `pytest tools/model_benchmark` passes, and `make lint-ruff lint-mypy` and `make precheck` are clean.
 - **Out of scope:** the owner decisions listed in the spec's Assumptions, starting with how attempts may run shell commands.
 
+### T4 — Correct the fields the first successful command showed
+- **Depends on:** T3
+- **Verification:** TDD
+- **Touches:** `backends/antigravity.py`, `test_backends_antigravity.py`, `fixtures/agy-probe-p15.jsonl`, README § Antigravity CLI and its `assistant_turns` and `main_tool_calls` cells in "Run metrics", `notes/verification-ledger.md`
+- **Tests:** AC3 on the recorded P15 stream. Its ten markers reach `probe.markers`, its tokens equal the sum of its three responses, and `assistant_turns` is 3. A response counts once, when finished, and only in the main conversation.
+- **Done when:** `pytest tools/model_benchmark` passes, and `make lint-ruff lint-mypy` and `make precheck` are clean.
+- **Out of scope:** the setting that lets `agy` run commands. It is an owner decision in the spec's Assumptions.
+
 ## Changelog
 
 - 2026-12-17: drafted on the owner's request for a separately runnable Antigravity slice.
 - 2026-12-20: added T3 after the first operator probe showed that the adapter's settings and stream reading did not match `agy` 1.6.1.
+- 2026-12-20: added T4 after a probe in a local copy ran its script and showed where `agy` puts command output and cached tokens.

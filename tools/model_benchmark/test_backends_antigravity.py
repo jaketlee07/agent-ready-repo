@@ -1,7 +1,7 @@
 """Tests for the Antigravity adapter (Antigravity spec AC1-AC6; AC7 runner half in test_attempt.py; AC8 in test_arms.py).
 
-The synthetic streams copy the shape of the `agy` 1.6.1 streams recorded in `fixtures/agy-probe-p12.jsonl` and
-`fixtures/agy-probe-p13.jsonl`.
+The synthetic streams copy the shape of the `agy` 1.6.1 streams recorded in `fixtures/agy-probe-p12.jsonl`,
+`fixtures/agy-probe-p13.jsonl`, and `fixtures/agy-probe-p15.jsonl`.
 """
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ import re
 from pathlib import Path
 
 import classify
+import probe
 import pytest
 from backends import antigravity, base
 
@@ -87,24 +88,34 @@ def event(kind: str, conv: str = CONV, **fields: object) -> str:
 def tool_step(
     index: int, state: str, tool: str = "run_command", conv: str = CONV, **fields: object
 ) -> str:
+    """One tool update; `output` goes under `tool_info`, where `agy` 1.6.1 puts it."""
     info = fields.pop("tool_info", {"name": tool, "parameters": {"CommandLine": "bash check.sh"}})
+    if "output" in fields:
+        info = {**info, "output": fields.pop("output")}  # type: ignore[dict-item]
     return event("step_update", conv, step_index=index, state=state, step_type="tool", tool_name=tool,
                  tool_info=info, **fields)  # fmt: skip
+
+
+def reply_step(index: int, state: str = "DONE", conv: str = CONV) -> str:
+    """One model response, which `agy` reports as an `agent_response` step."""
+    return event("step_update", conv, step_index=index, state=state, step_type="agent_response")
 
 
 def stream(model: str = "gemini-x", status: str = "SUCCESS", error: str = "") -> list[str]:
     result: dict[str, object] = {
         "status": status,
-        "num_turns": 3,
-        "usage": {"input_tokens": 900, "cache_read_tokens": 400, "output_tokens": 60, "thinking_tokens": 40,
+        "num_turns": 1,
+        "usage": {"input_tokens": 900, "cache_read_tokens": 1400, "output_tokens": 60, "thinking_tokens": 40,
                   "total_tokens": 960},
     }  # fmt: skip
     if error:
         result["error"] = error
     return [
         event("init", model=model, tools=["run_command"], permission_mode="request-review"),
+        reply_step(1),
         tool_step(2, "ACTIVE"),
-        tool_step(2, "DONE", tool_output="M1 1"),
+        tool_step(2, "DONE", output="M1 1"),
+        reply_step(3),
         event("result", **result),
     ]
 
@@ -114,11 +125,11 @@ def recorded(name: str) -> list[str]:
 
 
 def test_stream_mapping() -> None:
-    """AC3: `output` is `output_tokens` alone, because it already holds the thinking tokens."""
+    """AC3: `output` already holds the thinking tokens, and `input` never holds the cached ones."""
     obs = antigravity.AntigravityBackend().parse(stream(), 0, "")
     assert obs.model_reported == "gemini-x"
-    assert obs.tokens == {"input": 500, "cached_input": 400, "cache_write": 0, "output": 60}
-    assert obs.turns == 3 and obs.tool_outputs == ["M1 1"] and obs.tool_calls == 1
+    assert obs.tokens == {"input": 900, "cached_input": 1400, "cache_write": 0, "output": 60}
+    assert obs.turns == 1 and obs.tool_outputs == ["M1 1"] and obs.tool_calls == 1
 
 
 def test_recorded_reply_parses() -> None:
@@ -136,6 +147,29 @@ def test_recorded_denied_command_parses() -> None:
     assert obs.tool_outputs == []
 
 
+def test_recorded_probe_parses() -> None:
+    """The recorded P15 probe ran `check.sh`: every marker is read, and tokens match its three responses."""
+    obs = antigravity.AntigravityBackend().parse(recorded("agy-probe-p15.jsonl"), 0, "")
+    assert probe.markers(obs.tool_outputs) == {
+        "1": [1], "2": [7, 6], "3": [1], "4": [1], "5": [1], "6": [1], "7a": [0], "7b": [1], "8": [1], "9": [1]
+    }  # fmt: skip
+    assert obs.tokens == {
+        "input": 12442 + 2661 + 2843,
+        "cached_input": 10239 + 10851,
+        "cache_write": 0,
+        "output": 79 + 180 + 1437,
+    }
+    assert obs.turns == 1 and obs.assistant_turns == 3 and obs.tool_calls == 2
+
+
+def test_assistant_turns_count_main_responses_once() -> None:
+    """A response counts once, when it finishes, and only in the main conversation."""
+    lines = [event("init", model="gemini-x"), reply_step(1, "ACTIVE"), reply_step(1), reply_step(1),
+             reply_step(3), reply_step(5, "ACTIVE"), reply_step(1, conv="sub")]  # fmt: skip
+    obs = antigravity.AntigravityBackend().parse(lines, 0, "")
+    assert obs.assistant_turns == 2 and obs.role_tokens["main"]["messages"] == 2
+
+
 @pytest.mark.parametrize(
     "lines",
     [
@@ -151,8 +185,8 @@ def test_recorded_denied_command_parses() -> None:
             )  # fmt: skip
             for state in ("ACTIVE", "DONE", "ERROR")
         ],
-        [tool_step(2, "DONE", tool="read_url_content", tool_output=MARKERS)],
-        [tool_step(2, "ACTIVE", tool_output=MARKERS)],
+        [tool_step(2, "DONE", tool="read_url_content", output=MARKERS)],
+        [tool_step(2, "ACTIVE", output=MARKERS)],
         [
             event(
                 "step_update",
@@ -173,8 +207,8 @@ def test_only_finished_command_output_is_evidence(lines: list[str]) -> None:
 
 def test_command_output_is_one_final_value() -> None:
     """A command's output is judged whole, from its last finished update, so a cut-off marker never counts."""
-    lines = [tool_step(2, "ACTIVE", tool_output="M2 7"), tool_step(2, "DONE", tool_output="M2 7"),
-             tool_step(2, "DONE", tool_output="M2 7 0")]  # fmt: skip
+    lines = [tool_step(2, "ACTIVE", output="M2 7"), tool_step(2, "DONE", output="M2 7"),
+             tool_step(2, "DONE", output="M2 7 0")]  # fmt: skip
     assert antigravity.AntigravityBackend().parse(lines, 0, "").tool_outputs == ["M2 7 0"]
 
 
@@ -251,7 +285,7 @@ def test_model_mismatch_is_breach() -> None:
 
 def test_no_result_is_no_result() -> None:
     """AC5."""
-    assert not antigravity.AntigravityBackend().parse(stream()[:3], 0, "").result_seen
+    assert not antigravity.AntigravityBackend().parse(stream()[:-1], 0, "").result_seen
 
 
 def test_quota_signal() -> None:
@@ -266,7 +300,7 @@ def test_role_tokens_are_main_only() -> None:
     """AC52 (Antigravity)."""
     obs = antigravity.AntigravityBackend().parse(stream(), 0, "")
     assert obs.role_tokens == {
-        "main": {"input": 500, "cache_write": 0, "cache_read": 400, "output": 60, "messages": 3}
+        "main": {"input": 900, "cache_write": 0, "cache_read": 1400, "output": 60, "messages": 2}
     }
 
 

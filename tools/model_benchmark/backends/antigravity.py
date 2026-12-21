@@ -1,21 +1,23 @@
 """Antigravity CLI (`agy`) adapter. The README's "Antigravity CLI" block is its contract.
 
 Stream facts come from streams recorded from `agy` 1.6.1 on 2026-12-20, kept as
-`fixtures/agy-probe-p12.jsonl` and `fixtures/agy-probe-p13.jsonl`. The argv flags come from the
-published CLI docs (antigravity.google/docs/cli/headless, read 2026-12-17).
+`fixtures/agy-probe-p12.jsonl`, `agy-probe-p13.jsonl`, and `agy-probe-p15.jsonl`. The argv flags
+come from the published CLI docs (antigravity.google/docs/cli/headless, read 2026-12-17).
 
 - recorded: each event is `{"event": <name>, <name>: {...fields}}`; init keeps `conversation_id`
   beside its fields, and every other event keeps it inside
 - recorded: init fields `model` (an echo of the request), `tools`, `permission_mode`
 - recorded: tool steps send `step_update` per state, with `step_type`, `tool_name`, `tool_info`
+- recorded: a command that ran ends in `DONE` with its output in `tool_info.output`; a denied one
+  ends in `ERROR`
 - recorded: result fields `status`, `num_turns`, `usage`, `denied_actions`
 - recorded: `output_tokens` holds `thinking_tokens`; for an `ok` reply their difference was 2
+- recorded: the result's `usage` sums the main conversation's responses, and `cache_read_tokens`
+  is separate from `input_tokens`
+- recorded: `num_turns` was 1 however many `agent_response` steps the run took
 - recorded: `agy --version` prints the version as its last token
-- unverified: a successful tool step's final state and output field; `DONE`, `tool_output`,
-  and `output` are guesses
 - unverified: whether subagent events reach the stream
 - unverified: a failed result's `status` and `error`
-- unverified: `cache_read_tokens` as a subset of `input_tokens`; whether `usage` sums every step
 """
 
 from __future__ import annotations
@@ -96,6 +98,7 @@ class AntigravityBackend:
         main_conversation: object = None
         tool_steps: set[tuple[object, object]] = set()
         command_outputs: dict[tuple[object, object], str] = {}
+        responses: set[tuple[object, object]] = set()
         for raw in lines:
             line = raw.strip()
             if not line:
@@ -119,23 +122,26 @@ class AntigravityBackend:
                 tool_steps.add(step)
                 # Probe evidence is a finished command's own output, taken whole. Parameters,
                 # error text and other tools' output can carry model-written or third-party text.
-                output = payload.get("tool_output") or payload.get("output")
+                info = payload.get("tool_info")
+                output = info.get("output") if isinstance(info, dict) else None
                 if (
                     payload.get("tool_name") == "run_command"
                     and payload.get("state") == "DONE"
                     and isinstance(output, str)
                 ):
                     command_outputs[step] = output
+            elif kind == "step_update" and payload.get("step_type") == "agent_response":
+                if payload.get("state") == "DONE":
+                    responses.add((payload.get("conversation_id"), payload.get("step_index")))
             elif kind == "result":
                 conv = payload.get("conversation_id")
                 if main_conversation is None or conv != main_conversation:
                     continue  # a subagent's result neither ends the attempt nor sets its tokens
                 obs.result_seen = True
                 usage = payload.get("usage") or {}
-                cached = int(usage.get("cache_read_tokens") or 0)
                 obs.tokens = {
-                    "input": max(0, int(usage.get("input_tokens") or 0) - cached),
-                    "cached_input": cached,
+                    "input": int(usage.get("input_tokens") or 0),
+                    "cached_input": int(usage.get("cache_read_tokens") or 0),
                     "cache_write": 0,
                     "output": int(usage.get("output_tokens") or 0),
                 }
@@ -149,7 +155,7 @@ class AntigravityBackend:
                     obs.quota_hit = True
         obs.tool_calls = len(tool_steps)
         obs.tool_outputs = list(command_outputs.values())
-        obs.assistant_turns = obs.turns
+        obs.assistant_turns = sum(1 for conv, _ in responses if conv == main_conversation)
         obs.main_tool_calls = sum(1 for conv, _ in tool_steps if conv == main_conversation)
         obs.role_tokens = {
             "main": {
@@ -157,7 +163,7 @@ class AntigravityBackend:
                 "cache_write": obs.tokens["cache_write"],
                 "cache_read": obs.tokens["cached_input"],
                 "output": obs.tokens["output"],
-                "messages": obs.turns,
+                "messages": obs.assistant_turns,
             }
         }
         return obs

@@ -31,10 +31,10 @@ Two caveats apply:
 
 ### Antigravity CLI
 
-Four probes were run on 2026-12-20 against `agy` 1.6.1 on macOS (Darwin
-25.5.0), each with the benchmark home. Scrubbed copies of the P12 and P13
-streams are kept as `tools/model_benchmark/fixtures/agy-probe-p12.jsonl` and
-`agy-probe-p13.jsonl`.
+The six probes below were run on 2026-12-20 against `agy` 1.6.1 on macOS (Darwin
+25.5.0), each with the benchmark home. Scrubbed copies of the P12, P13,
+and P15 streams are kept as `tools/model_benchmark/fixtures/agy-probe-p12.jsonl`,
+`agy-probe-p13.jsonl`, and `agy-probe-p15.jsonl`.
 
 | ID | Probe | Observed result |
 | --- | --- | --- |
@@ -42,3 +42,5 @@ streams are kept as `tools/model_benchmark/fixtures/agy-probe-p12.jsonl` and
 | P12 | The adapter's argv and environment for `gemini-4-neon-medium`, without `mcpServers`, with the prompt "Reply with the single word ok" | `agy` accepted `{"allowNonWorkspaceAccess":false,"enableTerminalSandbox":true}`. Each event names itself in `event` and nests its fields under that name. Init holds `model` (the requested slug), `tools`, and `permission_mode` (`request-review`, despite `--mode accept-edits`). The 60 tools include `run_command`, the web tools `read_url_content` and `search_web`, the `browser_*` set, `call_mcp_tool`, and `invoke_subagent`. Result holds `status` (`SUCCESS`), `num_turns`, `usage` (`input_tokens`, `cache_read_tokens`, `output_tokens`, `thinking_tokens`, `total_tokens`), and `denied_actions`. Its `output_tokens` (26) minus `thinking_tokens` (24) is 2, the reply `ok` itself, so `output_tokens` already holds the thinking tokens. The run used 12,271 tokens. |
 | P13 | Same, with the prompt "Run exactly `echo mbench-ok`" | `agy` soft-denied the `run_command` tool and exited 0. The tool step ended in state `ERROR`, the result listed the action in `denied_actions`, and stderr suggested a `permissions.allow` rule or `--dangerously-skip-permissions`. Headless `--mode accept-edits` therefore runs no shell command, so the probe script cannot run. |
 | P14 | Same as P12, with `--model gemini-4-neon` | `agy` accepted the bare slug, though `agy models` lists neon only as `gemini-4-neon-low`, `-medium`, `-high`, and `-xhigh`. The init event reported `gemini-4-neon`, and the run used 12,272 tokens. |
+| P15 | `bench.py probe --backend antigravity --model gemini-4-neon`, from a local copy whose `settings` also held `"permissions": {"allow": ["command(*)"]}` and whose parser read `tool_info.output` | `check.sh` ran. The probe proved `write_confined`, `network_blocked`, `read_confined`, `docker_blocked`, and `env_confined`, for sandboxed terminal commands only. `overlay_write_blocked` failed, because a command could append to `AGENTS.md`. `sandbox_reported` stayed `unknown`. The command step ended in `DONE` with its output in `tool_info.output`. The result's `usage` equalled the sum of the three model responses, and its 21,090 cached tokens exceeded its 17,946 input tokens, so the two are separate. |
+| P16 | Same as P15, with `"toolPermission": "proceed-in-sandbox"` in place of the `command(*)` rule | The same markers and the same verdicts as P15. The init event's `permission_mode` read `proceed-in-sandbox`. The published docs say this setting asks before a command leaves the sandbox, while a `command` allow rule lets it leave without a prompt. Neither probe tried to leave the sandbox. |

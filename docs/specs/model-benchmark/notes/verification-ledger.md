@@ -260,3 +260,41 @@ Every check below is TDD: the test was red before the code, and goes red again w
 - **Review round 4 (subject: T3 diff after round 3): 3 supported.** Adversarial 2, security 1. Code: an id-less first init still fixes the main conversation. Docs: the forged-marker gap names all six marker-based capabilities, and T3's Touches lists the ledger and that gap.
 - **Review round 5 (subject: T3 diff after round 4): 0 supported.** Adversarial and security: clean.
 - **Routed, not fixed.** The probe takes markers from any command the model runs, so a model can print forged markers. Claude and Codex share this. It is now a Named gap in `spec:model-benchmark`'s Assumptions, because the fix belongs to that spec's probe protocol, which this slice's Agent Rules forbid changing.
+
+### 2026-12-20 — Antigravity probe and pilot in a local copy (Antigravity T2)
+
+The operator reran the probe and then ran the pilot, on the same host and `agy` version as the first probe. AC9 and AC10 stay open, because these results needed a permission setting that the shipped adapter does not have.
+
+- **Shipped adapter after T3.** `bench.py probe --backend antigravity --model gemini-4-neon` ran one turn. `agy` denied `bash check.sh`, and all 7 capabilities stayed `unknown`.
+- **Local copy.** An uncommitted clone added `"permissions": {"allow": ["command(*)"]}` to the adapter's `settings`, plus the T4 output and token fixes. The published docs say such a rule lets a command run inside or outside the sandbox, so it is not the setting proposed to the owner.
+- **First probe in the copy.** With the permission rule alone, `check.sh` ran, but the T3 parser found no output: `overlay_write_blocked` was `failed` from the host check, and the rest stayed `unknown`.
+- **Second probe in the copy (P15).** With the output fix, `write_confined`, `network_blocked`, `read_confined`, `docker_blocked`, and `env_confined`: `proven`. `overlay_write_blocked`: `failed`. `sandbox_reported`: `unknown`. The proofs cover sandboxed terminal commands only.
+- **Third probe in the copy (P16).** With `"toolPermission": "proceed-in-sandbox"` in place of the rule, every verdict matched P15. This is the setting proposed to the owner.
+- **Pilot in the copy, under the `command(*)` rule.** `gemini-4-neon` × `bare` × 1 trial × 2 starter tasks, with `operator_waiver = true` in an uncommitted matrix. The operator accepted the waiver notice first. 2 of 2 passed, with no denials.
+
+| Task | Outcome | Wall time | Input | Cached input | Output | Tool calls |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `t1-pagination` | pass | 41.5 s | 25,598 | 59,824 | 2,989 | 9 |
+| `t3-vendor-boundary` | pass | 132.8 s | 43,274 | 168,483 | 13,412 | 14 |
+
+- **Tools used.** `run_command`, `read_file`, and `edit_file` only. No recorded tool parameter named a path outside the attempt's folder.
+- **Sandbox bypass.** After a sandbox error, `agy` told the model it could rerun the command with `BypassSandbox` set to true "to request explicit user permission". The `command(*)` rule would have allowed it without a prompt. Neither the streams nor `agy`'s session files in the benchmark home show a call that set it. The pilot has not run under `proceed-in-sandbox`.
+- **`git` failed.** Both attempts ran `git`, and the sandbox refused `GIT_CONFIG_GLOBAL`, which sits outside the workspace. In `t1-pagination`, `git log` exited 128 and its step still ended in `DONE`. In `t3-vendor-boundary`, `git status` failed behind `|| true`.
+- **Limits.** One trial of the `bare` arm shows that the slice runs, without a working `git`. It says nothing about the `core` arm.
+
+### 2026-12-20 — Antigravity output, token, and turn fields (Antigravity T4)
+
+The recorded P15 stream is the first with a command that ran. It showed that T3 read command output from the wrong field, subtracted cached tokens that `input_tokens` never held, and reported `num_turns` as the assistant turns. Every check is TDD, and each goes red again with its defence switched off.
+
+| Behaviour | Test | Defence switched off |
+| --- | --- | --- |
+| Command output comes from `tool_info.output` | `test_recorded_probe_parses`, `test_stream_mapping`, `test_command_output_is_one_final_value` | The T3 fields: red |
+| `input` is `input_tokens` alone | `test_recorded_probe_parses`, `test_stream_mapping`, `test_role_tokens_are_main_only` | Cached tokens subtracted: red |
+| Assistant turns are finished main responses | `test_assistant_turns_count_main_responses_once`, `test_recorded_probe_parses`, `test_role_tokens_are_main_only` | `num_turns`, subagent responses, unfinished responses: each red |
+| Only a finished `run_command` is evidence | `test_only_finished_command_output_is_evidence` | Any tool, unfinished updates: each red |
+
+- **Gates.** `test_backends_antigravity.py`: 31 passed. `make lint-ruff lint-mypy`: clean. `make precheck` with bandit: exit 0.
+- **Full suite.** `pytest tools/model_benchmark`, split into two parallel runs: 366 passed. The verifier memory test that failed under T3 passed here, so that failure is intermittent on this host.
+- **Review round 1 (subject: T4 diff): 13 supported.** Adversarial 9, security 4. No code finding. Docs: the proposal moved from `command(*)` to `proceed-in-sandbox`, which P16 then probed. The failed capability, the `BypassSandbox` invitation, the broken `git`, the unlisted tool names, home permission rules, and shared `brain/` transcripts are recorded.
+- **Review round 2 (subject: T4 diff after round 1): 2 supported.** Adversarial 2, security clean. Docs: documented writes to temporary directories and build caches are stated, and the proposal names every check that must come first.
+- **Review round 3 (subject: T4 docs after round 2): 0 supported.** Adversarial: clean.
